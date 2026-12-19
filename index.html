@@ -33,7 +33,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 /* ---------- header ---------- */
 .site-header{position:fixed;top:0;left:0;right:0;z-index:60;background:rgba(0,0,0,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid rgba(255,255,255,.09)}
 .header-in{max-width:1360px;margin:0 auto;padding:0 36px;height:76px;display:flex;align-items:center;gap:22px}
-.logo{font-weight:800;font-size:19px;letter-spacing:-.02em;white-space:nowrap}
+.logo{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;flex:none}
+.logo-mark{width:40px;height:40px;flex:none;display:block}
+.logo-text{display:flex;flex-direction:column;justify-content:center;gap:3px;line-height:1}
+.logo-by{font-size:9px;font-weight:600;letter-spacing:.22em;color:#aaa69e;line-height:1}
+.logo-name{font-size:22px;font-weight:800;letter-spacing:-.045em;color:var(--cream);line-height:1}
 .nav{margin-left:auto;display:flex;align-items:center;gap:32px}
 .nav a{font-size:14px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#e9e9ec;transition:color .2s;white-space:nowrap}
 .nav a:hover{color:#fff;opacity:.72}
@@ -139,7 +143,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   .header-in{padding:0 18px;height:68px;gap:10px}
   .header-actions{margin-left:auto}
   .header-cta{padding:9px 14px;font-size:13.5px}
-  .logo{font-size:16px}
+  .logo{gap:8px}
+  .logo-mark{width:34px;height:34px}
+  .logo-by{font-size:8px;letter-spacing:.2em}
+  .logo-name{font-size:19px}
   .container{padding:0 22px}
   .works{padding:104px 0 32px}
   .cta{padding:110px 0 84px}
@@ -150,6 +157,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 @media (max-width:560px){
   .hero-sub br{display:none}
   .hero-scroll{width:62px;height:62px}
+  .logo{gap:6px}
+  .logo-mark{width:29px;height:29px}
+  .logo-by{display:none}
+  .logo-name{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
@@ -168,7 +179,10 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
 <div class="page">
   <header class="site-header">
     <div class="header-in">
-      <a class="logo" href="#top">made by neverоятный</a>
+      <a class="logo" href="#top" aria-label="made by neverоятный — на главную">
+        <svg class="logo-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" aria-hidden="true" focusable="false"><defs><radialGradient id="hl-g-cream" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="172" fx="0" fy="-80"><stop offset="0" stop-color="#e7d2c1"/><stop offset="0.46" stop-color="#f4ecdf"/><stop offset="1" stop-color="#fffdf8"/></radialGradient><radialGradient id="hl-g-peach" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="172" fx="0" fy="-80"><stop offset="0" stop-color="#e2bda3"/><stop offset="0.46" stop-color="#ffe0cc"/><stop offset="1" stop-color="#fff9f3"/></radialGradient><radialGradient id="hl-g-pink" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="172" fx="0" fy="-80"><stop offset="0" stop-color="#e2bbcd"/><stop offset="0.46" stop-color="#ffd9e8"/><stop offset="1" stop-color="#fff8fc"/></radialGradient><radialGradient id="hl-g-blue" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="172" fx="0" fy="-80"><stop offset="0" stop-color="#bccde9"/><stop offset="0.46" stop-color="#d6e4ff"/><stop offset="1" stop-color="#f5f9ff"/></radialGradient><radialGradient id="hl-g-white" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="172" fx="0" fy="-80"><stop offset="0" stop-color="#dbd8e1"/><stop offset="0.46" stop-color="#f1f3fb"/><stop offset="1" stop-color="#ffffff"/></radialGradient><mask id="hl-hole" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="400"><rect width="400" height="400" fill="#fff"/><circle cx="200" cy="200" r="24" fill="#000"/></mask></defs><g mask="url(#hl-hole)"><g transform="translate(200 200) rotate(0)"><path d="M 0 -16.6 C -83 -56.44 -66.4 -157.7 0 -162.68 C 66.4 -157.7 83 -56.44 0 -16.6 Z" fill="url(#hl-g-cream)"/></g><g transform="translate(200 200) rotate(72)"><path d="M 0 -16.6 C -83 -56.44 -66.4 -157.7 0 -162.68 C 66.4 -157.7 83 -56.44 0 -16.6 Z" fill="url(#hl-g-peach)"/></g><g transform="translate(200 200) rotate(144)"><path d="M 0 -16.6 C -83 -56.44 -66.4 -157.7 0 -162.68 C 66.4 -157.7 83 -56.44 0 -16.6 Z" fill="url(#hl-g-pink)"/></g><g transform="translate(200 200) rotate(216)"><path d="M 0 -16.6 C -83 -56.44 -66.4 -157.7 0 -162.68 C 66.4 -157.7 83 -56.44 0 -16.6 Z" fill="url(#hl-g-blue)"/></g><g transform="translate(200 200) rotate(288)"><path d="M 0 -16.6 C -83 -56.44 -66.4 -157.7 0 -162.68 C 66.4 -157.7 83 -56.44 0 -16.6 Z" fill="url(#hl-g-white)"/></g></g></svg>
+        <span class="logo-text"><span class="logo-by">made by</span><span class="logo-name">neverоятный</span></span>
+      </a>
       <nav class="nav" aria-label="Основная навигация">
         <a href="#works">Проекты</a>
       </nav>
