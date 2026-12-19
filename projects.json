@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "updatedAt": 1797660479629,
+  "projects": [
+    {
+      "id": "p1797637944281eqoer",
+      "title": "DiamondEconomy",
+      "desc": "Самодостаточная экономика для minecraft, построенная на алмазах. 1.21.11 Fabric",
+      "category": "Модификация",
+      "author": "neverоятный",
+      "createdAt": 1797637944281,
+      "updatedAt": 1797637944281,
+      "downloadable": true,
+      "icon": {
+        "kind": "image",
+        "bg": "linear-gradient(140deg,#b07bff,#5b2bd6)",
+        "light": false,
+        "image": "asset-p1797637944281eqoer-icon.jpg"
+      },
+      "files": [
+        {
+          "name": "DiamondEconomy-v21.jar",
+          "type": "",
+          "size": 1624227,
+          "lastModified": 1797636608422,
+          "url": "asset-p1797637944281eqoer-1-DiamondEconomy-v21.jar"
+        }
+      ]
+    }
+  ]
+}
