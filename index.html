@@ -567,6 +567,14 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   var blobUrls = [];
   var memOnly = false;
   var DB_NAME = 'eleshCabinetV1', STORE = 'projects';
+  var CLOUD_RAW_BASE = 'https://raw.githubusercontent.com/durkiiich/veroyatno.cv/main/';
+  var CLOUD_META_URL = CLOUD_RAW_BASE + 'projects.json';
+  function cloudUrl(path, ver) {
+    if (!path) return '';
+    if (/^(https?:|data:|blob:)/.test(path)) return path;
+    var enc = String(path).split('/').map(encodeURIComponent).join('/');
+    return CLOUD_RAW_BASE + enc + (ver ? '?v=' + encodeURIComponent(ver) : '');
+  }
 
   function fmtSize(n) {
     if (!n && n !== 0) return '';
@@ -592,6 +600,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     try { return new Date(ts).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }); } catch (e) { return ''; }
   }
   function urlFor(f) {
+    if (!f) return '';
+    if (f.url) return f.url;
+    if (!f.blob) return '';
     var u = URL.createObjectURL(f.blob);
     blobUrls.push(u);
     return u;
@@ -610,7 +621,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
       req.onblocked = function(){ reject(new Error('IndexedDB заблокирован')); };
     });
   }
-  function loadProjects() {
+  function loadLocalProjects() {
     if (memOnly) return Promise.resolve(projects.slice());
     return idbOpen().then(function(db){
       return new Promise(function(resolve, reject){
@@ -624,6 +635,80 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
       memOnly = true;
       return [];
     });
+  }
+  function normalizeCloudProject(p) {
+    var ver = p.updatedAt || p.createdAt || 1;
+    var icon = null;
+    if (p.icon) {
+      icon = {
+        kind: p.icon.kind,
+        glyph: p.icon.glyph,
+        bg: p.icon.bg,
+        light: !!p.icon.light,
+        url: cloudUrl(p.icon.image || p.icon.url, ver)
+      };
+    }
+    return {
+      id: p.id,
+      title: p.title,
+      desc: p.desc,
+      category: p.category,
+      author: p.author,
+      createdAt: p.createdAt,
+      updatedAt: p.updatedAt,
+      downloadable: p.downloadable,
+      icon: icon,
+      files: (p.files || []).map(function(f){
+        return {
+          name: f.name,
+          type: f.type || '',
+          size: f.size || 0,
+          lastModified: f.lastModified || 0,
+          url: cloudUrl(f.url || f.path, ver)
+        };
+      }),
+      _cloud: true
+    };
+  }
+  function fetchCloudProjects() {
+    if (!window.fetch) return Promise.resolve(null);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 6000) : null;
+    return fetch(CLOUD_META_URL + '?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function(r){
+        if (timer) clearTimeout(timer);
+        if (!r.ok) return null;
+        return r.json();
+      })
+      .then(function(data){
+        if (data === null) return null;
+        var list = Array.isArray(data) ? data : (data && data.projects);
+        if (!Array.isArray(list)) return null;
+        return list.map(normalizeCloudProject);
+      })
+      .catch(function(){
+        if (timer) clearTimeout(timer);
+        return null;
+      });
+  }
+  function loadProjects() {
+    return fetchCloudProjects().then(function(cloud){
+      if (cloud !== null) return cloud;
+      return loadLocalProjects();
+    });
+  }
+  function fetchFileBlob(f) {
+    if (f && f.blob) return Promise.resolve(f.blob);
+    var u = urlFor(f);
+    return fetch(u).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    });
+  }
+  function saveBlobFile(blob, filename) {
+    var u = URL.createObjectURL(blob);
+    triggerDownload(u, filename);
+    setTimeout(function(){ try { URL.revokeObjectURL(u); } catch (e) {} }, 6000);
   }
   function removeProject(id) {
     if (memOnly) {
@@ -645,6 +730,14 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     a.className = 'file-chip';
     a.href = urlFor(f);
     a.download = f.name || 'file';
+    if (!f.blob && f.url) {
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.addEventListener('click', function(e){
+        e.preventDefault();
+        fetchFileBlob(f).then(function(blob){ saveBlobFile(blob, f.name || 'file'); }).catch(function(){ window.open(urlFor(f), '_blank', 'noopener'); });
+      });
+    }
     var b = document.createElement('b');
     b.textContent = kindBadge(f);
     var nm = document.createElement('span');
@@ -660,7 +753,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   function previewIcon(icon) {
     var span = document.createElement('span');
     span.className = 'fx-picon landing' + (icon.light ? ' is-light' : '');
-    if (icon.kind === 'image' && icon.blob) {
+    if (icon.kind === 'image' && (icon.blob || icon.url)) {
       span.classList.add('fx-picon-img');
       if (icon.bg) span.style.background = icon.bg;
       var img = document.createElement('img');
@@ -699,7 +792,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
   }
   function buildZip(files) {
     return Promise.all(files.map(function(f){
-      return f.blob.arrayBuffer().then(function(buf){ return { name: f.name || 'file', data: new Uint8Array(buf) }; });
+      return fetchFileBlob(f).then(function(blob){ return blob.arrayBuffer(); }).then(function(buf){ return { name: f.name || 'file', data: new Uint8Array(buf) }; });
     })).then(function(entries){
       var enc = new TextEncoder();
       var now = new Date();
@@ -763,18 +856,30 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
       btn.disabled = false;
     }
     if (files.length === 1) {
-      triggerDownload(urlFor(files[0]), files[0].name || 'file');
+      var single = files[0];
+      if (single.blob) {
+        triggerDownload(urlFor(single), single.name || 'file');
+        btn.disabled = true;
+        reset('Файл скачан');
+        setTimeout(function(){ reset(orig); }, 2200);
+        return;
+      }
       btn.disabled = true;
-      reset('Файл скачан');
-      setTimeout(function(){ reset(orig); }, 2200);
+      if (label) label.textContent = 'Скачиваем…';
+      fetchFileBlob(single).then(function(blob){
+        saveBlobFile(blob, single.name || 'file');
+        reset('Файл скачан');
+        setTimeout(function(){ reset(orig); }, 2200);
+      }).catch(function(){
+        reset('Не удалось скачать');
+        setTimeout(function(){ reset(orig); }, 2600);
+      });
       return;
     }
     btn.disabled = true;
     if (label) label.textContent = 'Собираем архив…';
     buildZip(files).then(function(blob){
-      var u = URL.createObjectURL(blob);
-      triggerDownload(u, zipName(p.title) + '.zip');
-      setTimeout(function(){ try { URL.revokeObjectURL(u); } catch (e) {} }, 5000);
+      saveBlobFile(blob, zipName(p.title) + '.zip');
       reset('Архив скачан');
       setTimeout(function(){ reset(orig); }, 2200);
     }).catch(function(){
@@ -791,7 +896,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
     var files = p.files || [];
     var imgF = files.find(function(f){ return /^image\//.test(f.type || '') || /^(png|jpe?g|gif|webp|avif)$/i.test(extOf(f.name)); });
     var vidF = files.find(function(f){ return /^video\//.test(f.type || '') || /^(mp4|mov|webm)$/i.test(extOf(f.name)); });
-    var hasIcon = p.icon && ((p.icon.kind === 'image' && p.icon.blob) || p.icon.glyph);
+    var hasIcon = p.icon && ((p.icon.kind === 'image' && (p.icon.blob || p.icon.url)) || p.icon.glyph);
     if (hasIcon) {
       var picWrap = document.createElement('div');
       picWrap.className = 'user-preview-icon';
