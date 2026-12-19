@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": 1797660479629,
+  "updatedAt": 1797661594353,
   "projects": [
     {
       "id": "p1797637944281eqoer",
@@ -13,9 +13,10 @@
       "downloadable": true,
       "icon": {
         "kind": "image",
+        "glyph": "",
         "bg": "linear-gradient(140deg,#b07bff,#5b2bd6)",
         "light": false,
-        "image": "asset-p1797637944281eqoer-icon.jpg"
+        "image": "projects-assets/p1797637944281eqoer/icon.jpg"
       },
       "files": [
         {
@@ -23,7 +24,7 @@
           "type": "",
           "size": 1624227,
           "lastModified": 1797636608422,
-          "url": "asset-p1797637944281eqoer-1-DiamondEconomy-v21.jar"
+          "url": "projects-assets/p1797637944281eqoer/0-DiamondEconomy-v21.jar"
         }
       ]
     }
