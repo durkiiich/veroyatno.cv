@@ -195,6 +195,13 @@ img,video,svg{display:block}
 .fx-modal-card{width:min(540px,100%);max-height:92dvh;overflow-y:auto;background:linear-gradient(180deg,#0f0f16 0%,#09090d 100%);border:1px solid #20202b;border-radius:22px;padding:22px 24px 24px;box-shadow:0 40px 100px rgba(0,0,0,.65);transform:translateY(14px) scale(.985);transition:transform .3s var(--ease);scrollbar-width:thin;scrollbar-color:#262631 transparent}
 .fx-modal.open .fx-modal-card{transform:none}
 .fx-modal-card.small{width:min(400px,100%);padding:24px;text-align:center}
+.fx-sync-card{text-align:left}
+.fx-sync-card .fx-modal-actions .fx-btn{padding:0 14px;font-size:13px}
+.fx-sync-hint{margin-top:9px;font-size:12px;line-height:1.55;color:#8f8f9a}
+.fx-sync-hint b{color:#d8d8df;font-weight:600}
+.fx-sync-status{margin-top:14px;min-height:20px;font-size:13px;line-height:1.45;color:#9a9aa4;overflow-wrap:anywhere}
+.fx-sync-status.is-ok{color:#a9d8bd}
+.fx-sync-status.is-err{color:#ff9c9c}
 .fx-modal-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:6px}
 .fx-modal-head h2{font-size:23px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
 .fx-modal-sub{font-size:13.5px;color:#8f8f9a;line-height:1.5;margin-bottom:16px}
@@ -520,6 +527,26 @@ img,video,svg{display:block}
   </div>
 </div>
 
+<div class="fx-modal" id="fxSyncModal" aria-hidden="true">
+  <div class="fx-modal-card fx-sync-card" role="dialog" aria-modal="true" aria-labelledby="fxSyncTitle">
+    <div class="fx-modal-head">
+      <h2 id="fxSyncTitle">Синхронизация с сайтом</h2>
+      <button class="fx-modal-close" id="fxSyncClose" type="button" aria-label="Закрыть окно синхронизации"><svg aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="fx-modal-sub">Проекты из кабинета хранятся только в этом браузере. Подключи GitHub-репозиторий сайта — и изменения будут автоматически публиковаться в интернете и открываться с телефона.</p>
+    <div class="field"><span>Токен GitHub</span>
+      <input type="password" id="fxGhToken" placeholder="github_pat_…" autocomplete="off" spellcheck="false" aria-label="Токен GitHub" aria-describedby="fxGhTokenHint">
+    </div>
+    <p class="fx-sync-hint" id="fxGhTokenHint">Создай Fine-grained token: GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Repository access: только <b>durkiiich/veroyatno.cv</b>. Permissions: <b>Contents — Read and write</b>. Токен хранится только в этом браузере и никуда не отправляется, кроме api.github.com.</p>
+    <p class="fx-sync-status" id="fxSyncStatus" role="status" aria-live="polite"></p>
+    <div class="fx-modal-actions">
+      <button type="button" class="fx-btn dark" id="fxSyncPull">Загрузить с сайта</button>
+      <button type="button" class="fx-btn dark" id="fxSyncPush">Опубликовать</button>
+      <button type="button" class="fx-btn cream" id="fxSyncSave">Сохранить токен</button>
+    </div>
+  </div>
+</div>
+
 <div class="fx-modal fx-icon-modal" id="fxIconModal" aria-hidden="true">
   <div class="fx-modal-card fx-icon-card" role="dialog" aria-modal="true" aria-labelledby="fxIconTitle">
     <div class="fx-modal-head">
@@ -570,6 +597,14 @@ img,video,svg{display:block}
   var AUTH_KEY = 'never_cab_authed';
   var DB_NAME = 'eleshCabinetV1', STORE = 'projects';
   var PROFILE_KEY = 'never_profile_name';
+  var GH_REPO = 'durkiiich/veroyatno.cv';
+  var GH_BRANCH = 'main';
+  var GH_TOKEN_KEY = 'elesh_gh_token_v1';
+  var CLOUD_FP_KEY = 'elesh_cloud_fp_v1';
+  var CLOUD_META_PATH = 'projects.json';
+  var CLOUD_ASSET_DIR = 'projects-assets';
+  var CLOUD_RAW_BASE = 'https://raw.githubusercontent.com/' + GH_REPO + '/' + GH_BRANCH + '/';
+  var CLOUD_META_URL = CLOUD_RAW_BASE + CLOUD_META_PATH;
 
   function $(id){ return document.getElementById(id); }
 
@@ -590,12 +625,16 @@ img,video,svg{display:block}
   var cabName = $('cabName'), filesEl = $('projFiles'), dropZone = $('dropZone'), pickList = $('pickList');
   var projDownload = $('projDownload');
   var formEl = $('formMsg'), storageNote = $('fxStorageNote'), toastsEl = $('fxToasts');
+  var syncModal = $('fxSyncModal'), syncTokenEl = $('fxGhToken'), syncStatusEl = $('fxSyncStatus');
 
   var state = {
     projects: [], fs: [], path: [], back: [], forward: [],
     view: 'column', sort: 'newest', cat: 'all', query: '',
-    searchOpen: false, memOnly: false, authedMem: false, editingId: null, formIcon: null
+    searchOpen: false, memOnly: false, authedMem: false, editingId: null, formIcon: null,
+    cloudBusy: false, cloudQueued: false, cloudBootDone: false
   };
+  var syncTimer = null;
+  var cloudPublishQueue = Promise.resolve();
   var blobUrls = [];
   var pendingFiles = [];
   var confirmAction = null;
@@ -622,7 +661,7 @@ img,video,svg{display:block}
   function showGate() {
     if (app) app.hidden = true;
     if (gate) gate.hidden = false;
-    closeIconMaker(); closeContextMenu(); closePopover(); closeModal(); closeConfirm();
+    closeIconMaker(); closeContextMenu(); closePopover(); closeModal(); closeConfirm(); closeSyncModal();
   }
   function showApp() {
     if (gate) gate.hidden = true;
@@ -692,7 +731,7 @@ img,video,svg{display:block}
       req.onblocked = function(){ reject(new Error('IndexedDB заблокирован')); };
     });
   }
-  function loadProjects() {
+  function loadLocalProjects() {
     if (state.memOnly) return Promise.resolve(state.projects.slice());
     return idbOpen().then(function(db){
       return new Promise(function(resolve, reject){
@@ -708,6 +747,9 @@ img,video,svg{display:block}
       return state.projects.slice();
     });
   }
+  function loadProjects() {
+    return loadLocalProjects();
+  }
   function memUpsert(p) {
     var found = false;
     for (var i = 0; i < state.projects.length; i++) {
@@ -715,7 +757,7 @@ img,video,svg{display:block}
     }
     if (!found) state.projects.push(p);
   }
-  function saveProject(p) {
+  function rawSaveProject(p) {
     if (state.memOnly) { memUpsert(p); return Promise.resolve(); }
     return idbOpen().then(function(db){
       return new Promise(function(resolve, reject){
@@ -731,8 +773,29 @@ img,video,svg{display:block}
       return null;
     });
   }
+  function clearLocalProjects() {
+    if (state.memOnly) { state.projects = []; return Promise.resolve(); }
+    return idbOpen().then(function(db){
+      return new Promise(function(resolve, reject){
+        var tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).clear();
+        tx.oncomplete = function(){ try { db.close(); } catch (e) {} resolve(); };
+        tx.onerror = function(){ reject(tx.error || new Error('Не удалось очистить локальные проекты')); };
+      });
+    });
+  }
+  function saveProject(p) {
+    return rawSaveProject(p).then(function(res){
+      scheduleCloudSync();
+      return res;
+    });
+  }
   function removeProject(id) {
-    if (state.memOnly) { state.projects = state.projects.filter(function(p){ return p.id !== id; }); return Promise.resolve(); }
+    if (state.memOnly) {
+      state.projects = state.projects.filter(function(p){ return p.id !== id; });
+      scheduleCloudSync();
+      return Promise.resolve();
+    }
     return idbOpen().then(function(db){
       return new Promise(function(resolve, reject){
         var tx = db.transaction(STORE, 'readwrite');
@@ -740,7 +803,7 @@ img,video,svg{display:block}
         tx.oncomplete = function(){ try { db.close(); } catch (e) {} resolve(); };
         tx.onerror = function(){ reject(tx.error || new Error('Не удалось удалить проект')); };
       });
-    });
+    }).then(function(){ scheduleCloudSync(); });
   }
   function reload() {
     return loadProjects().then(function(list){
@@ -749,6 +812,375 @@ img,video,svg{display:block}
       return state.projects;
     });
   }
+
+  /* ---------- GitHub cloud sync ---------- */
+  function getGhToken() { try { return localStorage.getItem(GH_TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function setGhToken(v) { try { if (v) localStorage.setItem(GH_TOKEN_KEY, v); else localStorage.removeItem(GH_TOKEN_KEY); } catch (e) {} }
+  function getPublishedFp() { try { return localStorage.getItem(CLOUD_FP_KEY) || ''; } catch (e) { return ''; } }
+  function setPublishedFp(v) { try { if (v) localStorage.setItem(CLOUD_FP_KEY, v); else localStorage.removeItem(CLOUD_FP_KEY); } catch (e) {} }
+  function safeId(id) { return String(id || 'project').replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 80) || 'project'; }
+  function safeFileName(name) {
+    var n = String(name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/_+/g, '_').replace(/^_+|_+$/g, '');
+    if (!n) n = 'file';
+    return n.slice(0, 80);
+  }
+  function cloudRawUrl(path, ver) {
+    if (!path) return '';
+    if (/^(https?:|data:|blob:)/.test(path)) return path;
+    var enc = String(path).split('/').map(encodeURIComponent).join('/');
+    return CLOUD_RAW_BASE + enc + (ver ? '?v=' + encodeURIComponent(ver) : '');
+  }
+  function projectsFingerprint(list) {
+    var arr = (list || []).slice().sort(function(a, b){ return String(a.id).localeCompare(String(b.id)); }).map(function(p){
+      return {
+        id: p.id,
+        title: p.title || '',
+        desc: p.desc || '',
+        category: p.category || '',
+        author: p.author || '',
+        createdAt: p.createdAt || 0,
+        updatedAt: p.updatedAt || 0,
+        downloadable: p.downloadable !== false,
+        icon: p.icon ? { kind: p.icon.kind || '', glyph: p.icon.glyph || '', bg: p.icon.bg || '', light: !!p.icon.light, imgSize: (p.icon.blob && p.icon.blob.size) || 0, imgType: (p.icon.blob && p.icon.blob.type) || '' } : null,
+        files: (p.files || []).map(function(f){ return { name: f.name || '', type: f.type || '', size: f.size || 0, lastModified: f.lastModified || 0 }; })
+      };
+    });
+    return JSON.stringify(arr);
+  }
+  function fetchCloudMeta() {
+    if (!window.fetch) return Promise.resolve(null);
+    var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function(){ ctrl.abort(); }, 10000) : null;
+    return fetch(CLOUD_META_URL + '?t=' + Date.now(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+      .then(function(r){
+        if (timer) clearTimeout(timer);
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error('Не удалось прочитать данные сайта (HTTP ' + r.status + ')');
+        return r.json();
+      })
+      .then(function(data){
+        if (!data) return null;
+        var list = Array.isArray(data) ? data : data.projects;
+        if (!Array.isArray(list)) return null;
+        return { updatedAt: data.updatedAt || 0, projects: list };
+      })
+      .catch(function(err){
+        if (timer) clearTimeout(timer);
+        throw err;
+      });
+  }
+  function fetchCloudBlob(path) {
+    return fetch(cloudRawUrl(path)).then(function(r){
+      if (!r.ok) throw new Error('Файл не найден в облаке (HTTP ' + r.status + ')');
+      return r.blob();
+    });
+  }
+  function iconExt(blob) {
+    var t = (blob && blob.type) || '';
+    if (/png/i.test(t)) return 'png';
+    if (/webp/i.test(t)) return 'webp';
+    if (/gif/i.test(t)) return 'gif';
+    return 'jpg';
+  }
+  function hydrateCloudProject(cp) {
+    var tasks = [];
+    var icon = null;
+    if (cp.icon) {
+      icon = { kind: cp.icon.kind, glyph: cp.icon.glyph, bg: cp.icon.bg, light: !!cp.icon.light };
+      if (cp.icon.kind === 'image' && (cp.icon.image || cp.icon.url)) {
+        icon.imagePath = cp.icon.image || cp.icon.url;
+        tasks.push(fetchCloudBlob(icon.imagePath).then(function(b){ icon.blob = b; }));
+      }
+    }
+    var files = (cp.files || []).map(function(cf, i){
+      var path = cf.url || cf.path || '';
+      var f = { name: cf.name || ('file ' + (i + 1)), type: cf.type || '', size: cf.size || 0, lastModified: cf.lastModified || cp.updatedAt || Date.now(), cloudPath: path };
+      if (path) tasks.push(fetchCloudBlob(path).then(function(b){
+        f.blob = b;
+        f.size = b.size || f.size;
+        if (!f.type) f.type = b.type || '';
+        f.assetSize = f.size;
+        f.assetMtime = f.lastModified || 0;
+      }));
+      return f;
+    });
+    return Promise.all(tasks).then(function(){
+      return { id: cp.id, title: cp.title || 'Без названия', desc: cp.desc || '', category: cp.category || '', author: cp.author || '', createdAt: cp.createdAt || Date.now(), updatedAt: cp.updatedAt || cp.createdAt || Date.now(), downloadable: cp.downloadable !== false, icon: icon, files: files };
+    });
+  }
+  function hydrateCloudList(cloudProjects) {
+    return Promise.all((cloudProjects || []).map(hydrateCloudProject));
+  }
+  function cloudBootstrap() {
+    if (state.cloudBootDone) return Promise.resolve(false);
+    state.cloudBootDone = true;
+    return loadLocalProjects().then(function(local){
+      if (local.length) return false;
+      return fetchCloudMeta().then(function(meta){
+        if (!meta || !meta.projects || !meta.projects.length) return false;
+        return hydrateCloudList(meta.projects).then(function(list){
+          return Promise.all(list.map(rawSaveProject)).then(function(){
+            setPublishedFp(projectsFingerprint(list));
+            return true;
+          });
+        });
+      }).catch(function(){ return false; });
+    }).catch(function(){ return false; });
+  }
+  function buildCloudSnapshot(list) {
+    var uploads = [];
+    var metaProjects = (list || []).map(function(p){
+      var pid = safeId(p.id);
+      var iconMeta = null;
+      if (p.icon) {
+        iconMeta = { kind: p.icon.kind || '', glyph: p.icon.glyph || '', bg: p.icon.bg || '', light: !!p.icon.light };
+        if (p.icon.kind === 'image') {
+          var ipath = p.icon.imagePath || (CLOUD_ASSET_DIR + '/' + pid + '/icon.' + iconExt(p.icon.blob));
+          iconMeta.image = ipath;
+          if (p.icon.blob && !p.icon.imagePath) uploads.push({ path: ipath, blob: p.icon.blob });
+        }
+      }
+      var filesMeta = (p.files || []).map(function(f, i){
+        var fpath = f.cloudPath || (CLOUD_ASSET_DIR + '/' + pid + '/' + i + '-' + safeFileName(f.name));
+        if (f.blob && (!f.cloudPath || f.assetSize !== f.size || f.assetMtime !== (f.lastModified || 0))) {
+          uploads.push({ path: fpath, blob: f.blob });
+        }
+        return { name: f.name || ('file ' + (i + 1)), type: f.type || '', size: f.size || 0, lastModified: f.lastModified || p.updatedAt || Date.now(), url: fpath };
+      });
+      return {
+        id: p.id, title: p.title || '', desc: p.desc || '', category: p.category || '', author: p.author || '',
+        createdAt: p.createdAt || 0, updatedAt: p.updatedAt || 0, downloadable: p.downloadable !== false,
+        icon: iconMeta, files: filesMeta
+      };
+    });
+    return { meta: { version: 1, updatedAt: Date.now(), projects: metaProjects }, uploads: uploads };
+  }
+  function blobToBase64(blob) {
+    return new Promise(function(resolve, reject){
+      var fr = new FileReader();
+      fr.onload = function(){
+        var s = String(fr.result || '');
+        var i = s.indexOf(',');
+        resolve(i >= 0 ? s.slice(i + 1) : s);
+      };
+      fr.onerror = function(){ reject(fr.error || new Error('Не удалось прочитать файл')); };
+      fr.readAsDataURL(blob);
+    });
+  }
+  function textToBase64(str) {
+    var bytes = new TextEncoder().encode(str), bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function ghApi(path, opts) {
+    var token = getGhToken();
+    if (!token) return Promise.reject(new Error('Не задан токен GitHub'));
+    opts = opts || {};
+    var headers = {
+      'Accept': 'application/vnd.github+json',
+      'Authorization': 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28'
+    };
+    if (opts.body) headers['Content-Type'] = 'application/json';
+    return fetch('https://api.github.com' + path, {
+      method: opts.method || 'GET',
+      headers: headers,
+      body: opts.body || undefined,
+      cache: 'no-store'
+    }).then(function(r){
+      return r.text().then(function(t){
+        var data = null;
+        try { data = t ? JSON.parse(t) : null; } catch (e) {}
+        if (!r.ok) {
+          var msg = (data && data.message) || ('GitHub API ' + r.status);
+          if (r.status === 401) msg = 'Неверный или просроченный токен GitHub';
+          else if (r.status === 403) msg = 'Нет доступа на запись в репозиторий: ' + msg;
+          var err = new Error(msg);
+          err.status = r.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+  function renderSyncStatus(custom, isErr) {
+    if (!syncStatusEl) return;
+    var token = getGhToken();
+    var text = custom || (token ? 'Токен сохранён · изменения публикуются на сайт автоматически' : 'Токен не задан · проекты сохраняются только в этом браузере');
+    syncStatusEl.textContent = text;
+    syncStatusEl.className = 'fx-sync-status' + (isErr ? ' is-err' : (token ? ' is-ok' : ''));
+  }
+  function publishCloudToGitHub(reason) {
+    if (state.cloudBusy) { state.cloudQueued = true; return Promise.resolve(); }
+    if (!getGhToken()) { renderSyncStatus(); return Promise.resolve(); }
+    state.cloudBusy = true;
+    renderSyncStatus('Публикуем на сайт…');
+    var snapshot = buildCloudSnapshot(state.projects);
+    var baseSha = '', baseTree = '', treeEntries = [];
+    return ghApi('/repos/' + GH_REPO + '/git/ref/heads/' + GH_BRANCH)
+      .then(function(ref){ baseSha = ref.object.sha; return ghApi('/repos/' + GH_REPO + '/git/commits/' + baseSha); })
+      .then(function(commit){
+        baseTree = commit.tree.sha;
+        return snapshot.uploads.reduce(function(chain, item){
+          return chain.then(function(){
+            return blobToBase64(item.blob).then(function(b64){
+              return ghApi('/repos/' + GH_REPO + '/git/blobs', { method: 'POST', body: JSON.stringify({ content: b64, encoding: 'base64' }) });
+            }).then(function(blobRes){
+              treeEntries.push({ path: item.path, mode: '100644', type: 'blob', sha: blobRes.sha });
+            });
+          });
+        }, Promise.resolve());
+      })
+      .then(function(){
+        var metaJson = JSON.stringify(snapshot.meta, null, 2) + '\n';
+        return ghApi('/repos/' + GH_REPO + '/git/blobs', { method: 'POST', body: JSON.stringify({ content: textToBase64(metaJson), encoding: 'base64' }) });
+      })
+      .then(function(metaBlob){
+        treeEntries.push({ path: CLOUD_META_PATH, mode: '100644', type: 'blob', sha: metaBlob.sha });
+        return ghApi('/repos/' + GH_REPO + '/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: baseTree, tree: treeEntries }) });
+      })
+      .then(function(tree){
+        return ghApi('/repos/' + GH_REPO + '/git/commits', {
+          method: 'POST',
+          body: JSON.stringify({ message: reason === 'manual' ? 'Publish projects from cabinet' : 'Update projects from cabinet', tree: tree.sha, parents: [baseSha] })
+        });
+      })
+      .then(function(commit){
+        return ghApi('/repos/' + GH_REPO + '/git/refs/heads/' + GH_BRANCH, { method: 'PATCH', body: JSON.stringify({ sha: commit.sha, force: false }) });
+      })
+      .then(function(){
+        var metaProjects = snapshot.meta.projects;
+        return Promise.all(state.projects.map(function(p){
+          var mp = metaProjects.filter(function(x){ return x.id === p.id; })[0];
+          if (!mp) return Promise.resolve();
+          var changed = false;
+          if (p.icon && mp.icon && mp.icon.image && p.icon.kind === 'image') {
+            if (p.icon.imagePath !== mp.icon.image) { p.icon.imagePath = mp.icon.image; changed = true; }
+          }
+          (mp.files || []).forEach(function(mf, i){
+            var f = (p.files || [])[i];
+            if (!f) return;
+            if (f.cloudPath !== mf.url || f.assetSize !== f.size || f.assetMtime !== (f.lastModified || 0)) {
+              f.cloudPath = mf.url;
+              f.assetSize = f.size;
+              f.assetMtime = f.lastModified || 0;
+              changed = true;
+            }
+          });
+          return changed ? rawSaveProject(p) : Promise.resolve();
+        })).then(function(){
+          setPublishedFp(projectsFingerprint(state.projects));
+          state.cloudBusy = false;
+          renderSyncStatus('Опубликовано на сайте');
+          if (reason !== 'auto') toast('Проекты опубликованы на сайте');
+          if (state.cloudQueued) { state.cloudQueued = false; return queueCloudPublish('auto'); }
+        });
+      })
+      .catch(function(err){
+        state.cloudBusy = false;
+        renderSyncStatus('Ошибка публикации: ' + (err && err.message ? err.message : err), true);
+        toast('Не удалось опубликовать: ' + (err && err.message ? err.message : err));
+      });
+  }
+  function queueCloudPublish(reason) {
+    if (!getGhToken()) { renderSyncStatus(); return Promise.resolve(null); }
+    cloudPublishQueue = cloudPublishQueue.catch(function(){}).then(function(){ return publishCloudToGitHub(reason); });
+    return cloudPublishQueue;
+  }
+  function scheduleCloudSync() {
+    renderSyncStatus();
+    if (!getGhToken()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(function(){ queueCloudPublish('auto'); }, 700);
+  }
+  function maybeAutoCloudSync() {
+    renderSyncStatus();
+    if (!getGhToken() || !state.projects.length) return;
+    if (getPublishedFp() !== projectsFingerprint(state.projects)) queueCloudPublish('auto');
+  }
+  function pullFromCloud() {
+    if (state.cloudBusy) { toast('Синхронизация уже идёт'); return Promise.resolve(false); }
+    renderSyncStatus('Загружаем проекты с сайта…');
+    return fetchCloudMeta().then(function(meta){
+      if (!meta || !meta.projects || !meta.projects.length) {
+        renderSyncStatus('На сайте пока нет опубликованных проектов');
+        return null;
+      }
+      return hydrateCloudList(meta.projects);
+    }).then(function(list){
+      if (!list) return false;
+      return clearLocalProjects().then(function(){
+        return Promise.all(list.map(rawSaveProject));
+      }).then(function(){
+        setPublishedFp(projectsFingerprint(list));
+        state.path = []; state.back = []; state.forward = [];
+        return reload().then(function(){
+          if (isAuthed()) render();
+          renderSyncStatus('Проекты загружены с сайта');
+          toast('Проекты загружены с сайта');
+          return true;
+        });
+      });
+    }).catch(function(err){
+      var msg = err && err.message ? err.message : err;
+      renderSyncStatus('Не удалось загрузить с сайта: ' + msg, true);
+      toast('Не удалось загрузить с сайта: ' + msg);
+      return false;
+    });
+  }
+  function openSyncModal() {
+    closeContextMenu();
+    closePopover();
+    if (!syncModal) return;
+    if (syncTokenEl) syncTokenEl.value = getGhToken();
+    renderSyncStatus();
+    syncModal.classList.add('open');
+    syncModal.setAttribute('aria-hidden', 'false');
+    setTimeout(function(){ if (syncTokenEl) syncTokenEl.focus(); }, 120);
+  }
+  function closeSyncModal() {
+    if (!syncModal) return;
+    syncModal.classList.remove('open');
+    syncModal.setAttribute('aria-hidden', 'true');
+  }
+  var syncClose = $('fxSyncClose'), syncSaveBtn = $('fxSyncSave'), syncPushBtn = $('fxSyncPush'), syncPullBtn = $('fxSyncPull');
+  if (syncClose) syncClose.addEventListener('click', closeSyncModal);
+  if (syncModal) syncModal.addEventListener('click', function(e){ if (e.target === syncModal) closeSyncModal(); });
+  if (syncSaveBtn) syncSaveBtn.addEventListener('click', function(){
+    var token = syncTokenEl ? syncTokenEl.value.trim() : '';
+    if (!token) {
+      setGhToken('');
+      renderSyncStatus('Токен удалён · проекты сохраняются только в этом браузере');
+      toast('Токен удалён');
+      return;
+    }
+    if (!/^(github_pat_|ghp_)/.test(token)) {
+      renderSyncStatus('Токен должен начинаться с github_pat_ или ghp_', true);
+      return;
+    }
+    setGhToken(token);
+    renderSyncStatus('Токен сохранён · публикуем проекты…');
+    toast('Токен сохранён');
+    if (state.projects.length) {
+      clearTimeout(syncTimer);
+      queueCloudPublish('manual');
+    } else {
+      pullFromCloud();
+    }
+  });
+  if (syncPushBtn) syncPushBtn.addEventListener('click', function(){
+    if (!getGhToken()) {
+      renderSyncStatus('Сначала вставь и сохрани токен GitHub', true);
+      if (syncTokenEl) syncTokenEl.focus();
+      return;
+    }
+    clearTimeout(syncTimer);
+    queueCloudPublish('manual');
+  });
+  if (syncPullBtn) syncPullBtn.addEventListener('click', function(){
+    if (!window.confirm('Заменить проекты в этом браузере проектами с сайта? Несохранённые локальные изменения будут потеряны.')) return;
+    pullFromCloud();
+  });
 
   /* ---------- helpers ---------- */
   function esc(s) {
@@ -1316,6 +1748,7 @@ img,video,svg{display:block}
       entries.push({ key: 'duplicate', label: 'Дублировать', icon: 'i-cols', onClick: function(){ duplicateProject(proj.id); } });
       entries.push({ key: 'delete', label: 'Удалить проект', icon: 'i-trash', danger: true, onClick: function(){ askDelete(proj.id); } });
     }
+    entries.push({ key: 'sync', label: 'Синхронизация с сайтом', icon: 'i-share', onClick: openSyncModal });
     entries.push({ key: 'site', label: 'Открыть сайт', icon: 'i-arrow-left', onClick: function(){ location.href = 'index.html'; } });
     entries.push({ sep: true });
     entries.push({ key: 'logout', label: 'Выйти из кабинета', icon: 'i-logout', onClick: logout });
@@ -2030,6 +2463,7 @@ img,video,svg{display:block}
   document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape') return;
     if (iconModal && iconModal.classList.contains('open')) { closeIconMaker(); return; }
+    if (syncModal && syncModal.classList.contains('open')) { closeSyncModal(); return; }
     if (confirmModal && confirmModal.classList.contains('open')) { closeConfirm(); return; }
     if (modal && modal.classList.contains('open')) { closeModal(); return; }
     if (ctxEl && !ctxEl.hidden) { closeContextMenu(); return; }
@@ -2038,7 +2472,14 @@ img,video,svg{display:block}
   });
 
   /* ---------- init ---------- */
-  reload().then(function(){ syncAuth(); }).catch(function(){ syncAuth(); });
+  reload().then(function(){
+    syncAuth();
+    return cloudBootstrap();
+  }).then(function(hydrated){
+    if (hydrated) return reload().then(function(){ if (isAuthed()) render(); });
+  }).then(function(){
+    maybeAutoCloudSync();
+  }).catch(function(){ syncAuth(); });
 })();
 
 </script>
